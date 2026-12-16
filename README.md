@@ -44,10 +44,12 @@ PET_TIME_SCALE=300 PET_SAVE_PATH=/tmp/pet.json swift run MenuBarPet
 ## Tests
 
 ```sh
-swift test
+swift test          # or: scripts/test.sh
 ```
 
-The tests cover the model in `Sources/PetCore`: decay rates, egg and stage timing, poop, sickness and death, offline catch-up, every action and its cooldown, save/load round-trips, and checks that the sprite grids are well formed. The tests use Swift Testing, so they run with just the Command Line Tools.
+The tests cover the model in `Sources/PetCore`: decay rates, egg and stage timing, poop, sickness and death, offline catch-up, every action and its cooldown, save/load round-trips, and checks that the sprite grids are well formed. They use Swift Testing, which ships with the Command Line Tools as well as Xcode.
+
+With only the Command Line Tools (Swift 6.4), `swift test` sometimes fails with `plugin for module 'TestingMacros' not found` and passes when you run it again. This is a toolchain bug, not a test failure. `scripts/test.sh` works around it: it uses Xcode's toolchain when Xcode is installed (in a separate `.build-xcode` directory), and otherwise retries on that exact error only.
 
 ## Install as an app
 
@@ -120,11 +122,14 @@ Sources/
     Snapshot.swift        --snapshot and --icon render modes
 Tests/PetCoreTests/
 scripts/bundle.sh   Builds the .app
+scripts/test.sh     Runs the tests, working around a CLT toolchain flake
 ```
 
 To rebalance the game, change the numbers in `PetRules.swift` and `Species.traits`, then run `swift test`. A few tests pin down the overall feel (for example, a neglected pet should survive a working day but not two days).
 
 ## Troubleshooting
 
-- **`plugin for module 'SwiftUIMacros'` / `'TestingMacros' not found`** after switching between Xcode and the Command Line Tools (for example via `DEVELOPER_DIR`): the build cache is mixed. Run `rm -rf .build` and build again.
+- **`plugin for module 'TestingMacros' not found`** from `swift test`: see [Tests](#tests). Use `scripts/test.sh` or run it again.
+- **Odd macro or module errors after switching between Xcode and the Command Line Tools** (for example via `DEVELOPER_DIR`): the build cache is mixed. Run `rm -rf .build` and build again.
+- **Why no `@State` in the views?** With the Command Line Tools' macOS 27 SDK, `@State` is a macro whose plugin only ships with Xcode. View-local state lives in small `ObservableObject`s instead, so the app builds with either toolchain.
 - **The pet doesn't appear:** with a crowded menu bar macOS hides extra items behind the notch. Quit some other menu bar apps or use a bigger display.
