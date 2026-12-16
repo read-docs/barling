@@ -120,8 +120,9 @@ struct PetTests {
 
     // MARK: Sickness and death
 
-    @Test func neglectCausesSicknessThenDeath() throws {
-        var (pet, hatch) = hatched(.gloop)
+    @Test(arguments: Species.allCases)
+    func neglectCausesSicknessThenDeath(species: Species) throws {
+        var (pet, hatch) = hatched(species)
         var becameSickAt: Date?
         var date = hatch
         while !pet.isDead && date < hatch.addingTimeInterval(hours(24 * 7)) {

@@ -1,5 +1,130 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# Menu Bar Tamagotchi
+# Menu Bar Pet
 
-Created in [T3 Code](https://t3.codes).
+A small virtual pet that lives in your macOS menu bar. Hatch an egg, feed it, play with it, put it to bed, clean up after it, and keep it alive. It keeps getting hungry while the app is closed.
+
+<p>
+  <img src="docs/screenshots/hatch.png" width="260" alt="Choosing an egg">
+  <img src="docs/screenshots/gloop-baby-happy.png" width="260" alt="A happy baby Gloop">
+  <img src="docs/screenshots/mewkin-child-dirty.png" width="260" alt="A Mewkin that needs cleaning">
+</p>
+
+Menu bar icons (template images, so they follow light and dark menu bars):
+
+<img src="docs/screenshots/menubar-icons.png" width="390" alt="Menu bar icons">
+
+## Requirements
+
+- macOS 13 Ventura or later
+- Swift 5.9 or later: either Xcode or just the Command Line Tools (`xcode-select --install`)
+
+## Build and run
+
+```sh
+swift build
+swift run MenuBarPet
+```
+
+The pet shows up in the menu bar (no Dock icon). Click it to open the panel.
+
+Two environment variables help while developing:
+
+| Variable | Effect |
+| --- | --- |
+| `PET_TIME_SCALE=120` | Runs the life cycle 120× faster (cooldowns stay in real seconds). The panel footer shows a ⏩ marker while this is on. |
+| `PET_SAVE_PATH=/tmp/pet.json` | Uses a different save file, so you don't touch your real pet. |
+
+```sh
+PET_TIME_SCALE=300 PET_SAVE_PATH=/tmp/pet.json swift run MenuBarPet
+```
+
+`swift run MenuBarPet --snapshot <dir>` renders the panel in several states to PNGs and exits. The screenshots in this README come from it.
+
+## Tests
+
+```sh
+swift test
+```
+
+The tests cover the model in `Sources/PetCore`: decay rates, egg and stage timing, poop, sickness and death, offline catch-up, every action and its cooldown, save/load round-trips, and checks that the sprite grids are well formed. The tests use Swift Testing, so they run with just the Command Line Tools.
+
+## Install as an app
+
+```sh
+scripts/bundle.sh            # builds build/MenuBarPet.app
+scripts/bundle.sh --install  # also copies it to ~/Applications and launches it
+```
+
+The script builds a release binary, wraps it in a `.app` with `LSUIElement` set (menu bar only, no Dock icon), renders the app icon from the pixel art, and signs it ad hoc. Notifications and **Launch at login** only work from the installed app; under `swift run` they are greyed out in the ⚙︎ menu.
+
+To uninstall, quit the pet and delete `~/Applications/MenuBarPet.app`. To also delete your pet, remove `~/Library/Application Support/MenuBarPet/`.
+
+## How to play
+
+**Hatching.** Pick a species and a name, then lay the egg. It hatches after a minute. Nothing decays inside the egg.
+
+**Species.** Each one drains its stats at a different rate:
+
+| | Gloop | Mewkin | Drakelet |
+| --- | --- | --- | --- |
+| | Wobbly jelly blob | Big-eared fluffball | Pocket dragon |
+| Hunger | slow (0.8×) | normal | fast (1.4×) |
+| Happiness | 0.9× | needy (1.3×) | normal |
+| Energy | 0.9× | naps a lot (1.25×) | 0.8× |
+| Hygiene | gets grubby (1.5×) | self-grooming (0.6×) | normal |
+| Toughness | normal | a bit fragile | shrugs off neglect (1.4×) |
+
+**Stats.** Hunger (fullness), Happiness, Energy, Hygiene and Health, each 0 to 100. At normal speed a full pet gets hungry in about 9 hours.
+
+**Actions.**
+
+| Action | Effect |
+| --- | --- |
+| Feed | +25 hunger. Refused if already full, which annoys the pet a little. Meals speed up the next poop. |
+| Play | Opens **Hop Guess**: guess which way the pet will hop, best of three. Winning gives +25 happiness, losing still gives +12. Costs energy and a bit of hunger. Not possible when exhausted or sick. |
+| Sleep / Wake | Asleep, the pet regains energy and burns hunger and happiness at half speed. It wakes by itself when fully rested. Waking it early makes it grumpy. |
+| Clean | Removes poop and restores hygiene. Works while the pet sleeps. |
+| Medicine | Cures sickness. Giving it to a healthy pet just upsets it. |
+
+Each action has a short cooldown, shown as a countdown on its button.
+
+**Poop.** One appears roughly every 3 hours (sooner after meals), up to four. Each one drags hygiene and happiness down until you clean it up.
+
+**Health, sickness, death.** Any stat below 15 eats into health. When health drops below 50 the pet gets sick, and sickness keeps hurting until you give medicine. At zero health the pet dies. A completely neglected pet lasts somewhere between half a day and two days, depending on species. Dead pets go to the memorial garden (⚙︎ menu), and you can hatch a new egg.
+
+**Growing up.** Baby for the first 6 hours after hatching, child until 2 days, then adult.
+
+**Time away.** The pet's state is saved as JSON in `~/Library/Application Support/MenuBarPet/pet.json`, with the time of the last update. On launch the simulation catches up on everything that happened while the app was closed, in one-minute steps, so sickness and death happen at the right moment rather than all at once.
+
+**Notifications** (installed app only) fire when the pet hatches, gets hungry, dirty, tired, lonely or sick, or dies. Each kind fires at most once per 30 minutes. Turn them off in the ⚙︎ menu.
+
+## Project layout
+
+```
+Package.swift
+Sources/
+  PetCore/          Plain Swift model, no UI. Fully unit tested.
+    Pet.swift         Stats, decay simulation, actions, mood
+    PetRules.swift    Every tunable number in one place
+    Species.swift     Species traits, names, life stages
+    PetStore.swift    JSON save file, memorials
+    SpriteArt.swift   Pixel art as character grids + palettes
+  MenuBarPet/       SwiftUI app
+    MenuBarPetApp.swift   MenuBarExtra, menu bar icon
+    PetViewModel.swift    1-second tick, saving, notifications, login item
+    PetPopover.swift      Panel screens: pet, hatching, grave, memorials, settings
+    PetStageView.swift    Animated pet room
+    MiniGameView.swift    Hop Guess
+    SpriteRendering.swift Draws sprites in SwiftUI and as menu bar template images
+    Snapshot.swift        --snapshot and --icon render modes
+Tests/PetCoreTests/
+scripts/bundle.sh   Builds the .app
+```
+
+To rebalance the game, change the numbers in `PetRules.swift` and `Species.traits`, then run `swift test`. A few tests pin down the overall feel (for example, a neglected pet should survive a working day but not two days).
+
+## Troubleshooting
+
+- **`plugin for module 'SwiftUIMacros'` / `'TestingMacros' not found`** after switching between Xcode and the Command Line Tools (for example via `DEVELOPER_DIR`): the build cache is mixed. Run `rm -rf .build` and build again.
+- **The pet doesn't appear:** with a crowded menu bar macOS hides extra items behind the notch. Quit some other menu bar apps or use a bigger display.

@@ -8,6 +8,10 @@ import SwiftUI
 enum Snapshot {
     static func runIfRequested() {
         let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--icon"), i + 1 < args.count {
+            renderAppIcon(to: URL(fileURLWithPath: args[i + 1]))
+            exit(0)
+        }
         guard let i = args.firstIndex(of: "--snapshot"), i + 1 < args.count else { return }
         let dir = URL(fileURLWithPath: args[i + 1], isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -70,10 +74,29 @@ enum Snapshot {
         exit(0)
     }
 
-    private static func render<V: View>(_ view: V, to url: URL) {
-        let host = NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor)))
+    /// A 1024pt app icon: the adult Gloop on a rounded tile.
+    static func renderAppIcon(to url: URL) {
+        let icon = ZStack {
+            RoundedRectangle(cornerRadius: 225, style: .continuous)
+                .fill(LinearGradient(colors: [Color(hex: 0xBFE6FF), Color(hex: 0xE9F7FF)], startPoint: .top, endPoint: .bottom))
+                .frame(width: 824, height: 824)
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(Color(hex: 0xA9DDB8)).frame(height: 190)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 225, style: .continuous))
+            SpriteView(sprite: SpriteArt.gloopAdult, palette: SpriteArt.palette(for: .gloop), pixel: 38)
+                .offset(y: 20)
+        }
+        .frame(width: 1024, height: 1024)
+        render(icon, to: url, opaque: false)
+    }
+
+    private static func render<V: View>(_ view: V, to url: URL, opaque: Bool = true) {
+        let host = NSHostingView(rootView: view.background(opaque ? Color(nsColor: .windowBackgroundColor) : .clear))
         host.frame.size = host.fittingSize
         let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isOpaque = opaque
+        window.backgroundColor = .clear
         window.contentView = host
         host.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
