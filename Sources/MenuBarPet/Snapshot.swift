@@ -1,0 +1,84 @@
+import AppKit
+import PetCore
+import SwiftUI
+
+/// `MenuBarPet --snapshot <dir>` renders the popover in a few states to PNGs and exits.
+/// Used for the README screenshots and for eyeballing the art without clicking around.
+@MainActor
+enum Snapshot {
+    static func runIfRequested() {
+        let args = CommandLine.arguments
+        guard let i = args.firstIndex(of: "--snapshot"), i + 1 < args.count else { return }
+        let dir = URL(fileURLWithPath: args[i + 1], isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+        let t0 = Date()
+        func pet(_ species: Species, _ name: String, hoursOld: Double, _ tweak: (inout Pet) -> Void = { _ in }) -> Pet {
+            let born = t0.addingTimeInterval(-hoursOld * 3600 - PetRules.standard.hatchDuration)
+            var p = Pet(name: name, species: species, at: born)
+            p.lastUpdate = t0
+            tweak(&p)
+            return p
+        }
+
+        var scenes: [(String, PetViewModel)] = []
+        scenes.append(("hatch", PetViewModel(snapshotOf: nil, at: t0)))
+        scenes.append(("egg", PetViewModel(snapshotOf: Pet(name: "Cinder", species: .drakelet, at: t0.addingTimeInterval(-20)), at: t0)))
+        let happy = PetViewModel(snapshotOf: pet(.gloop, "Wobble", hoursOld: 2) { $0.stats = Stats(hunger: 88, happiness: 92, energy: 80, hygiene: 95, health: 100) }, at: t0)
+        scenes.append(("gloop-baby-happy", happy))
+        scenes.append(("mewkin-child-dirty", PetViewModel(snapshotOf: pet(.mewkin, "Tofu", hoursOld: 20) {
+            $0.stats = Stats(hunger: 55, happiness: 48, energy: 62, hygiene: 22, health: 90)
+            $0.poops = 3
+        }, at: t0)))
+        scenes.append(("drakelet-adult-sick", PetViewModel(snapshotOf: pet(.drakelet, "Cinder", hoursOld: 80) {
+            $0.stats = Stats(hunger: 25, happiness: 30, energy: 40, hygiene: 60, health: 38)
+            $0.isSick = true
+        }, at: t0)))
+        scenes.append(("gloop-adult-asleep", PetViewModel(snapshotOf: pet(.gloop, "Pudding", hoursOld: 60) {
+            $0.stats = Stats(hunger: 70, happiness: 75, energy: 35, hygiene: 80, health: 100)
+            $0.isAsleep = true
+        }, at: t0)))
+        var deadPet = pet(.mewkin, "Biscuit", hoursOld: 30)
+        deadPet.advance(to: t0.addingTimeInterval(86400 * 3))
+        scenes.append(("dead", PetViewModel(snapshotOf: deadPet, at: t0.addingTimeInterval(86400 * 3))))
+
+        for (name, model) in scenes {
+            render(PetPopover(model: model), to: dir.appendingPathComponent("\(name).png"))
+        }
+
+        // Menu bar icons, magnified.
+        var icons: [NSImage] = []
+        for species in Species.allCases {
+            for stage in [Stage.baby, .adult] {
+                icons.append(MenuBarIcon.image(for: SpriteArt.sprite(for: species, stage: stage), eyesClosed: false))
+            }
+        }
+        icons.append(MenuBarIcon.image(for: SpriteArt.egg, eyesClosed: false))
+        icons.append(MenuBarIcon.image(for: SpriteArt.tombstone, eyesClosed: false))
+        render(
+            HStack(spacing: 12) {
+                ForEach(icons.indices, id: \.self) { i in
+                    Image(nsImage: icons[i]).renderingMode(.template).resizable().interpolation(.none)
+                        .foregroundStyle(.black).frame(width: 36, height: 36)
+                }
+            }
+            .padding(10)
+            .background(Color.white),
+            to: dir.appendingPathComponent("menubar-icons.png")
+        )
+        print("Wrote snapshots to \(dir.path)")
+        exit(0)
+    }
+
+    private static func render<V: View>(_ view: V, to url: URL) {
+        let host = NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor)))
+        host.frame.size = host.fittingSize
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: url)
+    }
+}
