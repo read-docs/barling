@@ -4,7 +4,13 @@ import Foundation
 
 struct PetTests {
     let t0 = Date(timeIntervalSinceReferenceDate: 800_000_000)
-    let rules = PetRules.standard
+    /// Standard rules with night switched off, so results don't depend on the local timezone.
+    let rules: PetRules = {
+        var r = PetRules.standard
+        r.nightStartHour = 0
+        r.nightEndHour = 0
+        return r
+    }()
 
     func hours(_ h: Double) -> TimeInterval { h * 3600 }
 
@@ -183,6 +189,7 @@ struct PetTests {
         #expect(!(pet.isSick))
         #expect(pet.stats.health > 90)
         #expect(pet.stage(at: date, rules: rules) == .adult)
+        #expect(pet.adultForm == .radiant)
     }
 
     // MARK: Actions

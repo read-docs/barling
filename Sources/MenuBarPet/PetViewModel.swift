@@ -132,6 +132,10 @@ final class PetViewModel: ObservableObject {
         act(effect: asleep ? "☀️" : "💤") { $0.toggleSleep(at: $1, rules: $2) }
     }
     func clean() { act(effect: "🫧") { $0.clean(at: $1, rules: $2) } }
+    func toggleVacation() {
+        let away = pet?.isAway ?? false
+        act(effect: away ? "🏠" : "🧳") { $0.toggleVacation(at: $1, rules: $2) }
+    }
     func medicine() { act(effect: "💊") { $0.giveMedicine(at: $1, rules: $2) } }
 
     private func act(effect symbol: String, _ body: (inout Pet, Date, PetRules) -> ActionResult) {
@@ -158,7 +162,12 @@ final class PetViewModel: ObservableObject {
     func layEgg(species: Species, name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         now = Date()
-        pet = Pet(name: trimmed.isEmpty ? species.suggestedNames[0] : String(trimmed.prefix(16)), species: species, at: now, rules: rules)
+        pet = Pet(
+            name: trimmed.isEmpty ? species.suggestedNames[0] : String(trimmed.prefix(16)),
+            species: species, at: now,
+            personality: Personality.allCases.randomElement() ?? .easygoing,
+            rules: rules
+        )
         lastMood = .egg
         save()
     }

@@ -42,13 +42,36 @@ enum Snapshot {
             $0.stats = Stats(hunger: 70, happiness: 75, energy: 35, hygiene: 80, health: 100)
             $0.isAsleep = true
         }, at: t0)))
+        let full = Stats(hunger: 85, happiness: 90, energy: 80, hygiene: 90, health: 100)
+        for species in Species.allCases {
+            for form in [AdultForm.radiant, .scruffy] {
+                let name = species.suggestedNames[form == .radiant ? 1 : 2]
+                scenes.append(("\(species.rawValue)-\(form.rawValue)", PetViewModel(snapshotOf: pet(species, name, hoursOld: 72) {
+                    $0.stats = full
+                    $0.adultForm = form
+                    $0.personality = form == .radiant ? .cheerful : .sleepy
+                }, at: t0)))
+            }
+        }
+        scenes.append(("away", PetViewModel(snapshotOf: pet(.mewkin, "Miso", hoursOld: 10) {
+            $0.stats = full
+            $0.awaySince = t0
+            $0.personality = .clingy
+        }, at: t0)))
         var deadPet = pet(.mewkin, "Biscuit", hoursOld: 30)
         deadPet.advance(to: t0.addingTimeInterval(86400 * 3))
         scenes.append(("dead", PetViewModel(snapshotOf: deadPet, at: t0.addingTimeInterval(86400 * 3))))
 
+        DayPhase.override = .day
         for (name, model) in scenes {
             render(PetPopover(model: model), to: dir.appendingPathComponent("\(name).png"))
         }
+        for phase in [DayPhase.dawn, .dusk, .night] {
+            DayPhase.override = phase
+            render(PetStageView(pet: happy.pet!, stage: .baby, mood: .happy).frame(width: 282).padding(8),
+                   to: dir.appendingPathComponent("room-\(phase).png"))
+        }
+        DayPhase.override = nil
 
         // Menu bar icons, magnified.
         var icons: [NSImage] = []

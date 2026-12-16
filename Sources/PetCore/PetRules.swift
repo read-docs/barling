@@ -30,6 +30,22 @@ public struct PetRules: Equatable, Sendable {
     public var healthRegenPerHour = 2.0
     public var sickThreshold = 50.0
 
+    // Growing up: neglect (stat-hours below critical, plus hours sick) before adulthood
+    public var radiantMaxNeglect = 1.0
+    public var plainMaxNeglect = 6.0
+
+    // Vacation: everything runs at this fraction of normal speed while at the pet sitter.
+    public var vacationPace = 0.1
+    public var welcomeHomeHappiness = 15.0
+    /// The sitter keeps hunger, happiness, energy and hygiene at least this high, and cleans up.
+    public var sitterFloor = 35.0
+
+    // Night (local time). Awake pets tire faster at night, and sleeping pets stay asleep until morning.
+    public var nightStartHour = 22
+    public var nightEndHour = 7
+    public var nightEnergyFactor = 1.5
+    public var calendar = Calendar.current
+
     // Actions
     public var feedAmount = 25.0
     public var playWinHappiness = 25.0
@@ -39,7 +55,7 @@ public struct PetRules: Equatable, Sendable {
     public var minEnergyToPlay = 10.0
     public var medicineHealing = 30.0
     public var cooldowns: [PetAction: TimeInterval] = [
-        .feed: 4, .play: 6, .sleep: 2, .clean: 3, .medicine: 20,
+        .feed: 4, .play: 6, .sleep: 2, .clean: 3, .medicine: 20, .vacation: 2,
     ]
 
     /// Simulation step used when catching up on elapsed time. Long gaps use bigger steps
@@ -48,6 +64,13 @@ public struct PetRules: Equatable, Sendable {
     public var maxSteps = 20_000
 
     public init() {}
+
+    public func isNight(_ date: Date) -> Bool {
+        let hour = calendar.component(.hour, from: date)
+        return nightStartHour > nightEndHour
+            ? hour >= nightStartHour || hour < nightEndHour
+            : hour >= nightStartHour && hour < nightEndHour
+    }
 
     public static let standard = PetRules()
 
@@ -70,6 +93,8 @@ public struct PetRules: Equatable, Sendable {
         r.healthLossPerCriticalStatPerHour *= factor
         r.sicknessHealthLossPerHour *= factor
         r.healthRegenPerHour *= factor
+        r.radiantMaxNeglect /= factor
+        r.plainMaxNeglect /= factor
         r.simulationStep = max(1, r.simulationStep / factor)
         return r
     }

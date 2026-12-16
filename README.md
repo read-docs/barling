@@ -10,6 +10,12 @@ A small virtual pet that lives in your macOS menu bar. Hatch an egg, feed it, pl
   <img src="docs/screenshots/mewkin-child-dirty.png" width="260" alt="A Mewkin that needs cleaning">
 </p>
 
+<p>
+  <img src="docs/screenshots/mewkin-radiant.png" width="260" alt="A Radiant adult Mewkin">
+  <img src="docs/screenshots/drakelet-radiant.png" width="260" alt="A Radiant adult Drakelet">
+  <img src="docs/screenshots/away.png" width="260" alt="A pet away at the pet sitter">
+</p>
+
 Menu bar icons (template images, so they follow light and dark menu bars):
 
 <img src="docs/screenshots/menubar-icons.png" width="390" alt="Menu bar icons">
@@ -64,7 +70,7 @@ To uninstall, quit the pet and delete `~/Applications/MenuBarPet.app`. To also d
 
 ## How to play
 
-**Hatching.** Pick a species and a name, then lay the egg. It hatches after a minute. Nothing decays inside the egg.
+**Hatching.** Pick a species and a name, then lay the egg. It hatches after a minute. Nothing decays inside the egg. Each pet also gets a random personality (see below).
 
 **Species.** Each one drains its stats at a different rate:
 
@@ -76,6 +82,17 @@ To uninstall, quit the pet and delete `~/Applications/MenuBarPet.app`. To also d
 | Energy | 0.9× | naps a lot (1.25×) | 0.8× |
 | Hygiene | gets grubby (1.5×) | self-grooming (0.6×) | normal |
 | Toughness | normal | a bit fragile | shrugs off neglect (1.4×) |
+
+**Personality.** Rolled at hatching and shown under the pet's name. It stacks with the species rates:
+
+| Personality | Effect |
+| --- | --- |
+| Easygoing | No quirks. |
+| Greedy | Gets hungry 30% faster, but meals also cheer it up. |
+| Sleepy | Tires 30% faster, recovers 30% faster in bed. |
+| Clingy | Gets lonely 35% faster, gets 30% more out of playing. |
+| Tidy | Gets dirty 30% slower, but poop upsets it 2.5× as much. |
+| Cheerful | Loses happiness 30% slower. |
 
 **Stats.** Hunger (fullness), Happiness, Energy, Hygiene and Health, each 0 to 100. At normal speed a full pet gets hungry in about 9 hours.
 
@@ -95,7 +112,19 @@ Each action has a short cooldown, shown as a countdown on its button.
 
 **Health, sickness, death.** Any stat below 15 eats into health. When health drops below 50 the pet gets sick, and sickness keeps hurting until you give medicine. At zero health the pet dies. A completely neglected pet lasts somewhere between half a day and two days, depending on species. Dead pets go to the memorial garden (⚙︎ menu), and you can hatch a new egg.
 
-**Growing up.** Baby for the first 6 hours after hatching, child until 2 days, then adult.
+**Growing up.** Baby for the first 6 hours after hatching, child until 2 days, then adult. While it grows, the panel shows **care stars**. Every hour a stat spends below 15, and every hour it spends sick, counts against it. At adulthood the pet turns into one of three forms with its own sprite:
+
+| Care | Neglect before adulthood | Adult form |
+| --- | --- | --- |
+| ★★★ | up to 1 stat-hour | **Radiant**: gold crown and sparkles |
+| ★★☆ | up to 6 stat-hours | **Plain**: the regular adult |
+| ★☆☆ | more than that | **Scruffy**: eye bags, patchy fur, a bandage |
+
+The form is fixed once the pet is an adult.
+
+**Pet sitter.** Going away? Choose **Send to the pet sitter** in the ⚙︎ menu. While away, everything runs at 10% speed, the sitter keeps hunger, happiness, energy and hygiene from falling below 35 and cleans up, and no care is lost. You can't interact with the pet until you click **Bring home**, and it's happier to see you when it gets back. A pet at the sitter can't die.
+
+**Day and night.** The room follows your local clock: dawn, day, dusk and a starry night. Between 22:00 and 07:00 an awake pet tires 50% faster, and a pet put to bed sleeps until morning instead of waking as soon as it's rested.
 
 **Time away.** The pet's state is saved as JSON in `~/Library/Application Support/MenuBarPet/pet.json`, with the time of the last update. On launch the simulation catches up on everything that happened while the app was closed, in one-minute steps, so sickness and death happen at the right moment rather than all at once.
 
@@ -110,6 +139,7 @@ Sources/
     Pet.swift         Stats, decay simulation, actions, mood
     PetRules.swift    Every tunable number in one place
     Species.swift     Species traits, names, life stages
+    Personality.swift Personalities and adult forms
     PetStore.swift    JSON save file, memorials
     SpriteArt.swift   Pixel art as character grids + palettes
   MenuBarPet/       SwiftUI app

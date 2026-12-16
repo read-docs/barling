@@ -32,7 +32,7 @@ extension Double {
 }
 
 public enum PetAction: String, Codable, CodingKeyRepresentable, CaseIterable, Sendable {
-    case feed, play, sleep, clean, medicine
+    case feed, play, sleep, clean, medicine, vacation
 }
 
 public enum Availability: Equatable, Sendable {
@@ -49,7 +49,7 @@ public struct ActionResult: Equatable, Sendable {
 }
 
 public enum Mood: String, Sendable {
-    case egg, happy, content, hungry, dirty, tired, sad, sick, sleeping, dead
+    case egg, happy, content, hungry, dirty, tired, sad, sick, sleeping, away, dead
 
     public var needsAttention: Bool {
         switch self {
@@ -89,10 +89,19 @@ public struct Pet: Codable, Equatable, Sendable {
     public var causeOfDeath: CauseOfDeath?
     public var lastUpdate: Date
     public var lastActionAt: [PetAction: Date]
+    public var personality: Personality
+    /// Stat-hours of neglect accumulated so far; decides the adult form.
+    public var neglect: Double
+    /// Set once the pet reaches adulthood.
+    public var adultForm: AdultForm?
+    /// Set while the pet is at the pet sitter.
+    public var awaySince: Date?
 
-    public init(name: String, species: Species, at now: Date, rules: PetRules = .standard) {
+    public init(name: String, species: Species, at now: Date, personality: Personality = .easygoing, rules: PetRules = .standard) {
         self.name = name
         self.species = species
+        self.personality = personality
+        neglect = 0
         createdAt = now
         hatchesAt = now.addingTimeInterval(rules.hatchDuration)
         stats = .full
@@ -104,7 +113,36 @@ public struct Pet: Codable, Equatable, Sendable {
         lastActionAt = [:]
     }
 
+    // Fields added after the first release decode with defaults, so old saves keep loading.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        species = try c.decode(Species.self, forKey: .species)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        hatchesAt = try c.decode(Date.self, forKey: .hatchesAt)
+        stats = try c.decode(Stats.self, forKey: .stats)
+        isAsleep = try c.decode(Bool.self, forKey: .isAsleep)
+        isSick = try c.decode(Bool.self, forKey: .isSick)
+        poops = try c.decode(Int.self, forKey: .poops)
+        digestion = try c.decode(Double.self, forKey: .digestion)
+        diedAt = try c.decodeIfPresent(Date.self, forKey: .diedAt)
+        causeOfDeath = try c.decodeIfPresent(CauseOfDeath.self, forKey: .causeOfDeath)
+        lastUpdate = try c.decode(Date.self, forKey: .lastUpdate)
+        lastActionAt = try c.decodeIfPresent([PetAction: Date].self, forKey: .lastActionAt) ?? [:]
+        personality = try c.decodeIfPresent(Personality.self, forKey: .personality) ?? .easygoing
+        neglect = try c.decodeIfPresent(Double.self, forKey: .neglect) ?? 0
+        adultForm = try c.decodeIfPresent(AdultForm.self, forKey: .adultForm)
+        awaySince = try c.decodeIfPresent(Date.self, forKey: .awaySince)
+    }
+
     // MARK: Derived state
+
+    public var isAway: Bool { awaySince != nil }
+
+    /// The form the pet is on track for (or has, once adult).
+    public func projectedForm(rules: PetRules = .standard) -> AdultForm {
+        adultForm ?? AdultForm.from(neglect: neglect, rules: rules)
+    }
 
     public var isDead: Bool { diedAt != nil }
 
@@ -127,6 +165,7 @@ public struct Pet: Codable, Equatable, Sendable {
     public func mood(at now: Date) -> Mood {
         if isDead { return .dead }
         if isEgg(at: now) { return .egg }
+        if isAway { return .away }
         if isAsleep { return .sleeping }
         if isSick { return .sick }
         if stats.hunger < 30 { return .hungry }
@@ -154,7 +193,11 @@ public struct Pet: Codable, Equatable, Sendable {
         while cursor < now {
             let dt = min(step, now.timeIntervalSince(cursor))
             cursor = cursor.addingTimeInterval(dt)
-            tick(hours: dt / 3600, rules: rules)
+            let pace = isAway ? rules.vacationPace : 1
+            tick(hours: dt / 3600 * pace, night: rules.isNight(cursor), rules: rules)
+            if adultForm == nil && cursor.timeIntervalSince(hatchesAt) >= rules.adultAge {
+                adultForm = AdultForm.from(neglect: neglect, rules: rules)
+            }
             if stats.health <= 0 {
                 die(at: cursor)
                 break
@@ -163,19 +206,21 @@ public struct Pet: Codable, Equatable, Sendable {
         lastUpdate = now
     }
 
-    private mutating func tick(hours h: Double, rules r: PetRules) {
+    private mutating func tick(hours h: Double, night: Bool, rules r: PetRules) {
         let t = species.traits
+        let p = personality
         let slow = isAsleep ? r.sleepDecayFactor : 1
         let poopLoad = Double(poops)
 
-        stats.hunger -= r.hungerPerHour * t.hunger * slow * h
-        stats.happiness -= (r.happinessPerHour * t.happiness * slow + r.happinessPerPoopPerHour * poopLoad) * h
+        stats.hunger -= r.hungerPerHour * t.hunger * p.hunger * slow * h
+        stats.happiness -= (r.happinessPerHour * t.happiness * p.happiness * slow
+            + r.happinessPerPoopPerHour * p.poopUnhappiness * poopLoad) * h
         if isAsleep {
-            stats.energy += r.energyRecoveryPerHour * h
+            stats.energy += r.energyRecoveryPerHour * p.energyRecovery * h
         } else {
-            stats.energy -= r.energyPerHour * t.energy * h
+            stats.energy -= r.energyPerHour * t.energy * p.energy * (night ? r.nightEnergyFactor : 1) * h
         }
-        stats.hygiene -= (r.hygienePerHour * t.hygiene + r.hygienePerPoopPerHour * poopLoad) * h
+        stats.hygiene -= (r.hygienePerHour * t.hygiene * p.hygiene + r.hygienePerPoopPerHour * poopLoad) * h
 
         digestion += h / r.poopIntervalHours * slow
         while digestion >= 1 {
@@ -184,7 +229,18 @@ public struct Pet: Codable, Equatable, Sendable {
         }
         stats.clamp()
 
+        if isAway {
+            stats.hunger = max(stats.hunger, r.sitterFloor)
+            stats.happiness = max(stats.happiness, r.sitterFloor)
+            stats.energy = max(stats.energy, r.sitterFloor)
+            stats.hygiene = max(stats.hygiene, r.sitterFloor)
+            poops = 0
+        }
+
         let critical = criticalStats(rules: r).count
+        if adultForm == nil {
+            neglect += (Double(critical) + (isSick ? 1 : 0)) * h
+        }
         var dHealth = 0.0
         if critical > 0 {
             dHealth -= r.healthLossPerCriticalStatPerHour * Double(critical) * h / t.sturdiness
@@ -201,7 +257,7 @@ public struct Pet: Codable, Equatable, Sendable {
         if !isSick && stats.health < r.sickThreshold {
             isSick = true
         }
-        if isAsleep && stats.energy >= 100 {
+        if isAsleep && stats.energy >= 100 && !night {
             isAsleep = false
         }
     }
@@ -231,7 +287,8 @@ public struct Pet: Codable, Equatable, Sendable {
     public func availability(of action: PetAction, at now: Date, rules: PetRules = .standard) -> Availability {
         if isDead { return .unavailable("\(name) has passed on") }
         if isEgg(at: now) { return .unavailable("Still an egg") }
-        if isAsleep && action != .sleep && action != .clean {
+        if isAway && action != .vacation { return .unavailable("\(name) is at the pet sitter") }
+        if isAsleep && action != .sleep && action != .clean && action != .vacation {
             return .unavailable("\(name) is asleep")
         }
         switch action {
@@ -258,6 +315,7 @@ public struct Pet: Codable, Equatable, Sendable {
             return ActionResult(success: false, message: "\(name) is too full!")
         }
         stats.hunger = (stats.hunger + rules.feedAmount).clamped()
+        stats.happiness = (stats.happiness + personality.mealJoy).clamped()
         digestion += rules.digestionPerMeal
         return ActionResult(success: true, message: "Nom nom!")
     }
@@ -268,7 +326,7 @@ public struct Pet: Codable, Equatable, Sendable {
         advance(to: now, rules: rules)
         if let blocked = blocked(.play, at: now, rules: rules) { return blocked }
         lastActionAt[.play] = now
-        stats.happiness += won ? rules.playWinHappiness : rules.playLoseHappiness
+        stats.happiness += (won ? rules.playWinHappiness : rules.playLoseHappiness) * personality.playJoy
         stats.energy -= rules.playEnergyCost
         stats.hunger -= rules.playHungerCost
         stats.clamp()
@@ -315,6 +373,22 @@ public struct Pet: Codable, Equatable, Sendable {
         isSick = false
         stats.health = max(stats.health + rules.medicineHealing, rules.sickThreshold + 5).clamped()
         return ActionResult(success: true, message: "\(name) feels better!")
+    }
+
+    /// Sends the pet to the pet sitter (everything slows to `vacationPace`), or brings it home.
+    @discardableResult
+    public mutating func toggleVacation(at now: Date, rules: PetRules = .standard) -> ActionResult {
+        advance(to: now, rules: rules)
+        if let blocked = blocked(.vacation, at: now, rules: rules) { return blocked }
+        lastActionAt[.vacation] = now
+        if isAway {
+            awaySince = nil
+            stats.happiness = (stats.happiness + rules.welcomeHomeHappiness).clamped()
+            return ActionResult(success: true, message: "\(name) missed you!")
+        }
+        awaySince = now
+        isAsleep = false
+        return ActionResult(success: true, message: "\(name) is off to the pet sitter.")
     }
 
     private func blocked(_ action: PetAction, at now: Date, rules: PetRules) -> ActionResult? {

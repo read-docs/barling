@@ -9,6 +9,8 @@ public struct Memorial: Codable, Equatable, Identifiable, Sendable {
     public var stage: Stage
     public var diedAt: Date
     public var cause: CauseOfDeath
+    public var personality: Personality?
+    public var form: AdultForm?
 
     public init(pet: Pet, rules: PetRules = .standard) {
         id = UUID()
@@ -19,6 +21,8 @@ public struct Memorial: Codable, Equatable, Identifiable, Sendable {
         stage = pet.stage(at: died, rules: rules)
         diedAt = died
         cause = pet.causeOfDeath ?? .neglect
+        personality = pet.personality
+        form = pet.adultForm
     }
 }
 

@@ -60,6 +60,14 @@ struct PetMainView: View {
                 .animation(.default, value: model.message)
             if stage == .egg {
                 hatchProgress
+            } else if pet.isAway {
+                stats.opacity(0.5)
+                Button(action: model.toggleVacation) {
+                    Label("Bring \(pet.name) home", systemImage: "house.fill").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(!model.availability(.vacation).isAvailable)
             } else {
                 stats
                 actions
@@ -67,18 +75,61 @@ struct PetMainView: View {
         }
     }
 
+    private var stageLabel: String { stage.displayName }
+
     private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(pet.name).font(.title2.bold())
-            Text("\(pet.species.displayName) · \(stage.displayName)")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            Spacer()
-            if stage != .egg {
-                Label(formatAge(pet.age(at: model.now)), systemImage: "birthday.cake")
-                    .font(.caption)
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(pet.name).font(.title2.bold())
+                Text("\(pet.species.displayName) · \(stageLabel)")
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
+                Spacer()
+                if stage != .egg {
+                    Label(formatAge(pet.age(at: model.now)), systemImage: "birthday.cake")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
+            if stage != .egg {
+                HStack(spacing: 10) {
+                    Label(pet.personality.displayName, systemImage: "theatermasks.fill")
+                        .help(pet.personality.blurb)
+                    if stage == .adult {
+                        Label("\(pet.projectedForm(rules: model.rules).displayName) form", systemImage: "sparkles")
+                            .help(formHelp)
+                    } else {
+                        careStars
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var careStars: some View {
+        let stars: Int
+        switch pet.projectedForm(rules: model.rules) {
+        case .radiant: stars = 3
+        case .plain: stars = 2
+        case .scruffy: stars = 1
+        }
+        return HStack(spacing: 1) {
+            Text("Care")
+            ForEach(0..<3, id: \.self) { i in
+                Image(systemName: i < stars ? "star.fill" : "star")
+                    .foregroundStyle(i < stars ? Color.yellow : Color.secondary)
+            }
+        }
+        .help("How well \(pet.name) is looked after while growing up. It decides what \(pet.name) becomes as an adult: 3 stars Radiant, 2 Plain, 1 Scruffy. Letting any stat drop very low, or leaving it sick, costs stars.")
+    }
+
+    private var formHelp: String {
+        switch pet.projectedForm(rules: model.rules) {
+        case .radiant: "Raised with great care."
+        case .plain: "Raised with a few rough patches."
+        case .scruffy: "Had a rough childhood."
         }
     }
 
@@ -94,7 +145,11 @@ struct PetMainView: View {
     }
 
     private var moodLine: String {
-        switch mood {
+        if let quirk = personalityLine { return quirk }
+        if mood == .happy || mood == .content, model.rules.isNight(model.now) {
+            return "It's late. \(pet.name) is yawning."
+        }
+        return switch mood {
         case .egg: "Something is moving inside…"
         case .happy: "\(pet.name) is happy!"
         case .content: "\(pet.name) is doing fine."
@@ -104,7 +159,23 @@ struct PetMainView: View {
         case .sad: "\(pet.name) is lonely. Play with it!"
         case .sick: "\(pet.name) is sick. Medicine!"
         case .sleeping: "Shh… \(pet.name) is sleeping."
+        case .away: "\(pet.name) is at the pet sitter. Time passes slowly there."
         case .dead: "\(pet.name) has passed on."
+        }
+    }
+
+    private var personalityLine: String? {
+        switch (pet.personality, mood) {
+        case (.greedy, .hungry): "\(pet.name) is STARVING. (It ate not long ago.)"
+        case (.greedy, .happy): "\(pet.name) is happy, but could go for a snack."
+        case (.sleepy, .tired): "\(pet.name) is already half asleep."
+        case (.sleepy, .sleeping): "\(pet.name) is snoring softly."
+        case (.clingy, .sad): "\(pet.name) is sulking. You've been ignoring it."
+        case (.clingy, .happy): "\(pet.name) wants to stay by your side."
+        case (.tidy, .dirty): "\(pet.name) is horrified by the mess."
+        case (.cheerful, .content): "\(pet.name) is humming to itself."
+        case (.cheerful, .happy): "\(pet.name) is bouncing with joy!"
+        default: nil
         }
     }
 
@@ -326,11 +397,11 @@ struct MemorialsView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(memorials) { m in
                             HStack(spacing: 10) {
-                                SpriteView(sprite: SpriteArt.sprite(for: m.species, stage: m.stage == .egg ? .baby : m.stage),
+                                SpriteView(sprite: SpriteArt.sprite(for: m.species, stage: m.stage == .egg ? .baby : m.stage, form: m.form),
                                            palette: SpriteArt.palette(for: m.species), face: .asleep, ghost: true, pixel: 2)
                                 VStack(alignment: .leading) {
                                     Text("\(m.name) the \(m.species.displayName)").font(.callout.bold())
-                                    Text("\(m.stage.displayName), \(formatAge(m.age)). \(m.cause.phrase.capitalizedFirst).")
+                                    Text(memorialLine(m))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -375,6 +446,10 @@ struct FooterView: View {
                 Divider()
                 Button("Memorial garden (\(model.memorials.count))", action: showMemorials)
                 if let pet = model.pet, !pet.isDead {
+                    if model.stage != .egg {
+                        Button(pet.isAway ? "Bring \(pet.name) home" : "Send \(pet.name) to the pet sitter", action: model.toggleVacation)
+                            .disabled(!model.availability(.vacation).isAvailable)
+                    }
                     Button("Release \(pet.name)…") { ui.confirmRelease = true }
                 }
             } label: {
@@ -403,6 +478,13 @@ struct FooterView: View {
 }
 
 // MARK: - Formatting
+
+func memorialLine(_ m: Memorial) -> String {
+    var parts: [String] = []
+    if let p = m.personality { parts.append(p.displayName) }
+    if m.stage == .adult, let form = m.form { parts.append("\(form.displayName) adult") } else { parts.append(m.stage.displayName) }
+    return "\(parts.joined(separator: " ")), \(formatAge(m.age)). \(m.cause.phrase.capitalizedFirst)."
+}
 
 func formatAge(_ seconds: TimeInterval) -> String {
     let minutes = Int(seconds / 60)

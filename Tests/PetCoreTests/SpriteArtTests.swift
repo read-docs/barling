@@ -23,6 +23,16 @@ struct SpriteArtTests {
         }
     }
 
+    @Test(arguments: Species.allCases, AdultForm.allCases)
+    func adultFormsAreColoredAndHaveEyes(species: Species, form: AdultForm) {
+        let sprite = SpriteArt.sprite(for: species, stage: .adult, form: form)
+        let palette = SpriteArt.palette(for: species)
+        for cell in sprite.rows.joined() where cell != "." {
+            #expect(palette[cell] != nil, "\(species)/\(form) uses '\(cell)' with no color")
+        }
+        #expect(sprite.rows.joined().contains("e"))
+    }
+
     @Test(arguments: Species.allCases)
     func petsHaveEyes(species: Species) {
         for stage in [Stage.baby, .adult] {

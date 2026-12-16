@@ -40,7 +40,7 @@ struct MenuBarLabel: View {
             return MenuBarIcon.image(for: SpriteArt.egg, eyesClosed: false)
         }
         if pet.isDead { return MenuBarIcon.image(for: SpriteArt.tombstone, eyesClosed: false) }
-        return MenuBarIcon.image(for: SpriteArt.sprite(for: pet.species, stage: stage), eyesClosed: pet.isAsleep)
+        return MenuBarIcon.image(for: SpriteArt.sprite(for: pet.species, stage: stage, form: pet.adultForm), eyesClosed: pet.isAsleep)
     }
 
     /// A small mood marker next to the icon, only when something is up.
@@ -52,6 +52,7 @@ struct MenuBarLabel: View {
         case .sad: "💧"
         case .sick: "🤒"
         case .sleeping: "💤"
+        case .away: "🧳"
         default: nil
         }
     }

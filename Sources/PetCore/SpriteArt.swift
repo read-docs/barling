@@ -5,7 +5,8 @@ import Foundation
 ///
 ///     .  transparent      o  outline         b  body          l  light / belly
 ///     d  shade            a  accent           c  cheek         e  eye
-///     w  eye shine        m  mouth            g  stone         s  stone shadow
+///     w  eye shine        m  mouth            g  stone         s  stone shadow / eye bags
+///     y  gold             k  sparkle          n  bandage
 public struct Sprite: Sendable {
     public let rows: [[Character]]
 
@@ -31,6 +32,19 @@ public struct Palette: Sendable {
 }
 
 public enum SpriteArt {
+    /// Adults are drawn according to the form they grew into.
+    public static func sprite(for species: Species, stage: Stage, form: AdultForm?) -> Sprite {
+        guard stage == .adult, let form, form != .plain else { return sprite(for: species, stage: stage) }
+        switch (species, form) {
+        case (.gloop, .radiant): return gloopRadiant
+        case (.gloop, _): return gloopScruffy
+        case (.mewkin, .radiant): return mewkinRadiant
+        case (.mewkin, _): return mewkinScruffy
+        case (.drakelet, .radiant): return drakeletRadiant
+        case (.drakelet, _): return drakeletScruffy
+        }
+    }
+
     public static func sprite(for species: Species, stage: Stage) -> Sprite {
         switch (species, stage) {
         case (_, .egg): egg
@@ -55,6 +69,7 @@ public enum SpriteArt {
     public static func palette(for species: Species) -> Palette {
         let shared: [Character: UInt32] = [
             "e": 0x1E1E28, "w": 0xFFFFFF, "m": 0x3A2230, "g": 0xA7AEBB, "s": 0x7C8494,
+            "y": 0xFFC93C, "k": 0xFFF6D8, "n": 0xFFFDF5,
         ]
         let own: [Character: UInt32]
         switch species {
@@ -210,6 +225,120 @@ public enum SpriteArt {
     ....oo....oo....
     """)
 
+    public static let gloopRadiant = Sprite("""
+    .......y........
+    ......yky.......
+    .......y........
+    ......oooo......
+    .....ollllo.....
+    ....ollllbbo....
+    ...obllbbbbbo...
+    ..obbbbbbbbbbo..
+    ..obbewbbbewbo..
+    .obbbebbbbebbbo.
+    .obcbbbmmbbbcbo.
+    .obbbbbbbbbbbbo.
+    .obbbbbbbbbbbdo.
+    ..obbbbbbbbbddo.
+    ...oooooooooo...
+    ................
+    """)
+
+    public static let gloopScruffy = Sprite("""
+    ................
+    ................
+    ................
+    .......oo.......
+    ......obdo......
+    .....obbbbo.....
+    ....obbbbbbo....
+    ...obbbbbbbbo...
+    ..obdebbbbedbo..
+    .obbbsbbbbsbbbo.
+    .obcbbbmmbbbbbo.
+    obbbbbbbbbnnbbbo
+    obdbbbbbbbnnbbdo
+    obbddbbbdbbbddbo
+    oooooooooooooooo
+    ...od.....od....
+    """)
+
+    public static let mewkinRadiant = Sprite("""
+    ..oo...y....oo..
+    ..oao.yky..oao..
+    ..oaao.y..oaao..
+    ..obbboooobbbo..
+    ..obbbbbbbbbbo..
+    .obbbbbbbbbbbbo.
+    .obbewbbbbewbbo.
+    .obbeebbbbeebbo.
+    .obcbbbmmbbbcbo.
+    olbbbllllllbbblo
+    ollbllllllllbllo
+    .ollllllllllllo.
+    ..obbllllllbbob.
+    ..obbbbbbbbbbob.
+    ...obbo..obboo..
+    ...ooo....ooo...
+    """)
+
+    public static let mewkinScruffy = Sprite("""
+    ................
+    ..oo............
+    ..oao.......ooo.
+    ..oaao....oooao.
+    ..obbboooobbbo..
+    ..obbdbbbnnbbo..
+    .obbbbbbbbbdbbo.
+    .obbebbbbbbebbo.
+    .obbsbbbbbbsbbo.
+    .obcbbbmmbbbcbo.
+    .obbbbldllbbbbo.
+    ..obblldlllbboo.
+    ..obbllllllbbob.
+    ..obbbdbbbbbbob.
+    ...obbo..obboo..
+    ...ooo....ooo...
+    """)
+
+    public static let drakeletRadiant = Sprite("""
+    .......yy.......
+    ...oy.ykky.yo...
+    ...oyo.yy.oyo...
+    ....obboobbo....
+    ...obbbbbbbbo...
+    ...obewbbewbo...
+    ...obeebbeebo...
+    ...ocbbmmbbco...
+    aaa.obbbbbbo.aaa
+    aaaaobllllboaaaa
+    .aaaobllllboaaa.
+    ..a.obllllbobo..
+    ....obllllbbbo..
+    ....obbbbbbdo...
+    ....obo..obo....
+    ....oo....oo....
+    """)
+
+    public static let drakeletScruffy = Sprite("""
+    ................
+    ...o.......ao...
+    ...oo.....oao...
+    ....obboobbo....
+    ...obbbbdbbbo...
+    ...obebbbbebo...
+    ...obsbbbbsbo...
+    ...ocbbmmbbco...
+    ....obbbbbbo....
+    ...aobllllboa...
+    ..aaobllnnboaa..
+    ....obllllbobo..
+    ....obdlllbbbo..
+    ....obbbbbbdo...
+    ....obo..obo....
+    ....oo....oo....
+    """)
+
     public static let poop = Sprite("""
     ........
     ....o...
@@ -250,6 +379,9 @@ public enum SpriteArt {
             ("egg", egg), ("gloopBaby", gloopBaby), ("gloopAdult", gloopAdult),
             ("mewkinBaby", mewkinBaby), ("mewkinAdult", mewkinAdult),
             ("drakeletBaby", drakeletBaby), ("drakeletAdult", drakeletAdult),
+            ("gloopRadiant", gloopRadiant), ("gloopScruffy", gloopScruffy),
+            ("mewkinRadiant", mewkinRadiant), ("mewkinScruffy", mewkinScruffy),
+            ("drakeletRadiant", drakeletRadiant), ("drakeletScruffy", drakeletScruffy),
             ("poop", poop), ("tombstone", tombstone),
         ]
     }
